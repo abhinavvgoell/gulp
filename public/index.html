@@ -138,7 +138,7 @@ function spawn(){
   var a=Math.atan2(rnd(H*.2,H*.8)-y,rnd(W*.2,W*.8)-x),s=rnd(25,70)*(1+level*.08);
   ents.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,r:r,ph:rnd(0,6.28)});
 }
-function mkBot(i){return {x:rnd(0,W),y:rnd(0,H),r:rnd(18,34),ph:rnd(0,6),name:NAMES[i%NAMES.length],dead:0,tx:rnd(0,W),ty:rnd(0,H),roamAt:0}}
+function mkBot(i){return {x:rnd(0,W),y:rnd(0,H),r:rnd(16,42),ph:rnd(0,6),name:NAMES[i%NAMES.length],bot:true,dead:0,tx:rnd(0,W),ty:rnd(0,H),roamAt:0}}
 function burst(x,y,h,n){if(!cfg.parts)n=Math.ceil(n/4);for(var i=0;i<n;i++){var a=rnd(0,6.28),s=rnd(40,220);parts.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,l:1,h:h})}}
 function banner(a,b){var el=$('banner');el.textContent='';el.appendChild(document.createTextNode(a));var s=document.createElement('span');s.textContent=b;el.appendChild(s);el.style.opacity=1;setTimeout(function(){el.style.opacity=0},1800)}
 function begin(){
@@ -169,7 +169,7 @@ function think(b){
   var skill={easy:{speed:.4,range:.42,panic:.85,value:.45,lead:0,hunt:125,playerHunt:75,roam:1.5},medium:{speed:.58,range:.68,panic:.58,value:.9,lead:.12,hunt:250,playerHunt:150,roam:1.1},hard:{speed:.88,range:1.05,panic:.28,value:1.8,lead:.42,hunt:520,playerHunt:380,roam:.7}}[runDifficulty]||{speed:.58,range:.68,panic:.58,value:.9,lead:.12,hunt:250,playerHunt:150,roam:1.1};
   var tgt=null,ts=-1e9,ax=0,ay=0,danger=0;
   function c(o){var dx=o.x-b.x,dy=o.y-b.y,d=Math.hypot(dx,dy)||1,edge=d-o.r-b.r;
-    if(o.r<b.r*.92){var hunt=o===P?skill.playerHunt:skill.hunt;if(edge>hunt)return;var value=o.r*skill.value-edge*.24;if(value>ts){ts=value;tgt=o}}
+    if(o.r<b.r*.92){var hunt=o===P?skill.playerHunt:(o.bot?skill.hunt*1.6:skill.hunt);if(edge>hunt)return;var value=o.r*skill.value-edge*.24+(o.bot?b.r*.8:0);if(value>ts){ts=value;tgt=o}}
     else if(o.r>b.r*1.05){var range=(270+b.r*.45)*skill.range;if(edge<range){var pressure=(range-edge)/range*(o.r/b.r);ax-=dx/d*pressure;ay-=dy/d*pressure;danger+=pressure}}}
   var i;for(i=0;i<ents.length;i++)c(ents[i]);c(P);for(i=0;i<bots.length;i++)if(bots[i]!==b&&!bots[i].dead)c(bots[i]);
   if(danger>skill.panic){var m=Math.hypot(ax,ay)||1,escape=300+b.r*2;b.tx=Math.max(0,Math.min(W,b.x+ax/m*escape));b.ty=Math.max(0,Math.min(H,b.y+ay/m*escape))}
