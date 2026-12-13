@@ -63,7 +63,7 @@ h2{font-size:clamp(40px,10vw,76px);margin:0 0 12px;color:var(--mint);font-weight
 
 <script>
 (function(){
-var SERVER_URL=''; // optional: put your wss:// server here so players don’t have to
+var SERVER_URL='wss://gulp-relay.onrender.com'; // optional: put your wss:// server here so players don’t have to
 var cv=document.getElementById('c'),ctx=cv.getContext('2d'),$=function(i){return document.getElementById(i)};
 var W,H,DPR=Math.min(window.devicePixelRatio||1,2);
 function size(){W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
