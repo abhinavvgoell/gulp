@@ -1,8 +1,160 @@
-// Tiny relay server for GULP online play. Free to host on Render.
+// GULP online relay and persistent top-100 leaderboard.
 const http = require('http');
 const { WebSocketServer } = require('ws');
+
 const MAX = 24;
-const srv = http.createServer((q, r) => { r.writeHead(200); r.end('gulp server ok'); });
+const FRONTEND_ORIGIN = 'https://gulp-xi.vercel.app';
+const SCORE_KEY = 'gulp:leaderboard:scores';
+const DATA_KEY = 'gulp:leaderboard:players';
+const rate = new Map();
+
+const SAVE_SCORE = [
+  "local old=redis.call('ZSCORE',KEYS[1],ARGV[1])",
+  "if (not old) or tonumber(ARGV[2])>tonumber(old) then",
+  " redis.call('ZADD',KEYS[1],ARGV[2],ARGV[1])",
+  " redis.call('HSET',KEYS[2],ARGV[1],ARGV[3])",
+  'end',
+  "local tail=redis.call('ZREVRANGE',KEYS[1],100,-1)",
+  "for _,id in ipairs(tail) do redis.call('ZREM',KEYS[1],id); redis.call('HDEL',KEYS[2],id) end",
+  'return 1',
+].join('\n');
+
+const READ_TOP = [
+  "local ids=redis.call('ZREVRANGE',KEYS[1],0,99)",
+  'local rows={}',
+  "for _,id in ipairs(ids) do local row=redis.call('HGET',KEYS[2],id); if row then table.insert(rows,row) end end",
+  'return rows',
+].join('\n');
+
+function json(res, status, value) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(value));
+}
+
+function cors(req, res) {
+  res.setHeader('Vary', 'Origin');
+  if (req.headers.origin === FRONTEND_ORIGIN) {
+    res.setHeader('Access-Control-Allow-Origin', FRONTEND_ORIGIN);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+}
+
+function redisConfigured() {
+  return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
+}
+
+async function redis(command) {
+  const endpoint = process.env.UPSTASH_REDIS_REST_URL.replace(/\/+$/, '');
+  const response = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${process.env.UPSTASH_REDIS_REST_TOKEN}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(command),
+  });
+  const payload = await response.json();
+  if (!response.ok || payload.error) throw new Error('Leaderboard datastore request failed');
+  return payload.result;
+}
+
+function rateAllowed(id) {
+  const now = Date.now();
+  let entry = rate.get(id);
+  if (!entry || now - entry.started > 60_000) {
+    if (!entry && rate.size >= 5000) {
+      for (const [key, value] of rate) if (now - value.started > 60_000) rate.delete(key);
+      if (rate.size >= 5000) return false;
+    }
+    entry = { started: now, count: 0 };
+    rate.set(id, entry);
+  }
+  entry.count += 1;
+  return entry.count <= 8;
+}
+
+async function readBody(req) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > 2048) throw Object.assign(new Error('Request too large'), { status: 413 });
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw Object.assign(new Error('Invalid JSON'), { status: 400 }); }
+}
+
+const srv = http.createServer(async (req, res) => {
+  cors(req, res);
+  const pathname = new URL(req.url, 'http://localhost').pathname;
+
+  if (pathname === '/' && req.method === 'GET') {
+    res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' });
+    res.end('gulp server ok');
+    return;
+  }
+  if (pathname !== '/api/leaderboard') {
+    json(res, 404, { error: 'not-found' });
+    return;
+  }
+  if (req.method === 'OPTIONS') {
+    if (req.headers.origin !== FRONTEND_ORIGIN) { json(res, 403, { error: 'origin-not-allowed' }); return; }
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+  if (req.headers.origin && req.headers.origin !== FRONTEND_ORIGIN) {
+    json(res, 403, { error: 'origin-not-allowed' });
+    return;
+  }
+  if (!redisConfigured()) {
+    json(res, 503, { error: 'leaderboard-not-configured' });
+    return;
+  }
+
+  try {
+    if (req.method === 'GET') {
+      const result = await redis(['EVAL', READ_TOP, '2', SCORE_KEY, DATA_KEY]);
+      const entries = (Array.isArray(result) ? result : []).map(value => {
+        try { return JSON.parse(value); } catch { return null; }
+      }).filter(Boolean);
+      json(res, 200, { entries });
+      return;
+    }
+    if (req.method !== 'POST') { json(res, 405, { error: 'method-not-allowed' }); return; }
+    if (req.headers.origin !== FRONTEND_ORIGIN) { json(res, 403, { error: 'origin-not-allowed' }); return; }
+    if (req.headers['content-type']?.split(';')[0] !== 'application/json') {
+      json(res, 415, { error: 'json-required' });
+      return;
+    }
+
+    const body = await readBody(req);
+    const playerId = String(body.playerId || '');
+    const name = String(body.name || 'Player').replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, 12) || 'Player';
+    const score = Number(body.score);
+    const level = Number(body.level);
+    const bots = Number(body.bots);
+    const difficulty = String(body.difficulty || '');
+    if (!/^[a-f\d]{32}$/i.test(playerId) || !Number.isSafeInteger(score) || score < 1 || score > 100_000_000 ||
+        !Number.isInteger(level) || level < 1 || level > 10_000 || !Number.isInteger(bots) || bots < 1 || bots > 12 ||
+        !['easy', 'medium', 'hard'].includes(difficulty)) {
+      json(res, 400, { error: 'invalid-score' });
+      return;
+    }
+    if (!rateAllowed(playerId)) { json(res, 429, { error: 'too-many-submissions' }); return; }
+
+    const row = JSON.stringify({ playerId, name, score, level, bots, difficulty, updatedAt: new Date().toISOString() });
+    await redis(['EVAL', SAVE_SCORE, '2', SCORE_KEY, DATA_KEY, playerId, String(score), row]);
+    json(res, 200, { ok: true });
+    return;
+  } catch (error) {
+    json(res, error.status || 503, { error: error.status ? error.message : 'leaderboard-unavailable' });
+    return;
+  }
+});
+
 const wss = new WebSocketServer({ server: srv, maxPayload: 1024 });
 let n = 0;
 function bc(o, except) {

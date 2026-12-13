@@ -26,8 +26,11 @@ h2{font-size:clamp(40px,10vw,76px);margin:0 0 12px;color:var(--mint);font-weight
 .b.g{background:transparent;color:var(--ink);box-shadow:none;border:2px solid rgba(255,244,230,.45)}
 .b:focus-visible,.ib:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
 #status{min-height:22px;font-size:15px;color:var(--sun);margin-top:14px}
+#lb-list{width:min(92vw,560px);max-height:48vh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:left;margin:4px 0 18px}
+.lb-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid rgba(255,244,230,.12);font-size:16px}
+.lb-row:first-child{color:var(--sun)}.lb-row.me{color:var(--mint)}.lb-rank{opacity:.65}.lb-score{font-weight:900}.lb-level{opacity:.65;font-size:13px}
 .set{display:grid;grid-template-columns:auto minmax(130px,200px);gap:14px 18px;align-items:center;text-align:left;font-size:18px;margin-bottom:22px}
-.set input[type=text]{font:inherit;padding:8px 12px;border-radius:10px;border:2px solid rgba(255,244,230,.4);background:rgba(18,10,36,.7);color:var(--ink);width:100%;box-sizing:border-box}
+.set input[type=text],.set select{font:inherit;padding:8px 12px;border-radius:10px;border:2px solid rgba(255,244,230,.4);background:rgba(18,10,36,.7);color:var(--ink);width:100%;box-sizing:border-box}
 .set input[type=range]{accent-color:var(--pink);width:100%}
 .set input[type=checkbox]{width:24px;height:24px;accent-color:var(--pink)}
 #bar{width:min(70vw,360px);height:14px;border-radius:99px;background:rgba(255,244,230,.15);overflow:hidden;margin-top:26px}
@@ -44,7 +47,9 @@ h2{font-size:clamp(40px,10vw,76px);margin:0 0 12px;color:var(--mint);font-weight
 <div class="scr on" id="s-load"><h1>GULP</h1><div id="bar"><div id="fill"></div></div><p id="tip">Warming up the jelly…</p></div>
 
 <div class="scr" id="s-menu"><h1>GULP</h1><p>Eat the blobs smaller than you. Run from the bigger ones. Every few bites, the rules change.</p>
-<div class="col"><button class="b" id="solo">Play vs bots</button><button class="b" id="onl">Play online</button><button class="b g" id="set1">Settings</button><button class="b g" id="mute1">Sound: on</button></div><div id="status"></div><div id="best" style="opacity:.7;font-size:15px;margin-top:8px"></div></div>
+<div class="col"><button class="b" id="solo">Play vs bots</button><button class="b" id="onl">Play online</button><button class="b g" id="lb-open">Top 100</button><button class="b g" id="set1">Settings</button><button class="b g" id="mute1">Sound: on</button></div><div id="status"></div><div id="best" style="opacity:.7;font-size:15px;margin-top:8px"></div></div>
+
+<div class="scr" id="s-leaderboard"><h2>Top 100</h2><p id="lb-status">Loading scores…</p><div id="lb-list" aria-live="polite"></div><button class="b g" id="lb-back">Back</button></div>
 
 <div class="scr" id="s-pause"><h2>Paused</h2><p id="pmsg">The blobs are holding their breath.</p>
 <div class="col"><button class="b" id="res">Resume</button><button class="b g" id="set2">Settings</button><button class="b g" id="quit">Quit to menu</button></div></div>
@@ -56,7 +61,7 @@ h2{font-size:clamp(40px,10vw,76px);margin:0 0 12px;color:var(--mint);font-weight
 <label for="i-name">Name</label><input type="text" id="i-name" maxlength="12" placeholder="Your blob’s name">
 <label for="i-mus">Music</label><input type="range" id="i-mus" min="0" max="100">
 <label for="i-sfx">Effects</label><input type="range" id="i-sfx" min="0" max="100">
-<label for="i-bots">Bots</label><input type="range" id="i-bots" min="0" max="12">
+<label for="i-diff">Bot difficulty</label><select id="i-diff"><option value="easy">Easy</option><option value="medium">Medium</option><option value="hard">Hard</option></select>
 <label for="i-par">Particles</label><input type="checkbox" id="i-par">
 <label for="i-srv">Server</label><input type="text" id="i-srv" placeholder="wss://your-server.onrender.com">
 </div><button class="b" id="back">Done</button></div>
@@ -69,18 +74,36 @@ var W,H,DPR=Math.min(window.devicePixelRatio||1,2);
 function size(){W=innerWidth;H=innerHeight;cv.width=W*DPR;cv.height=H*DPR;ctx.setTransform(DPR,0,0,DPR,0,0)}
 size();addEventListener('resize',size);
 function rnd(a,b){return a+Math.random()*(b-a)}
-var cfg={name:'',music:60,sfx:80,bots:6,parts:true,server:SERVER_URL,muted:false},best=0;
+var cfg={name:'',music:60,sfx:80,difficulty:'medium',parts:true,server:SERVER_URL,muted:false},best=0;
 try{Object.assign(cfg,JSON.parse(localStorage.getItem('gulp-cfg')||'{}'));best=+localStorage.getItem('gulp-best')||0}catch(e){}
+if(!cfg.server)cfg.server=SERVER_URL;
+if(['easy','medium','hard'].indexOf(cfg.difficulty)<0)cfg.difficulty='medium';
+function makePlayerId(){var b=new Uint8Array(16);if(window.crypto&&crypto.getRandomValues)crypto.getRandomValues(b);else for(var i=0;i<b.length;i++)b[i]=Math.random()*256;return Array.prototype.map.call(b,function(x){return ('0'+x.toString(16)).slice(-2)}).join('')}
+var playerId='';try{playerId=localStorage.getItem('gulp-player-id')||'';if(!playerId){playerId=makePlayerId();localStorage.setItem('gulp-player-id',playerId)}}catch(e){playerId=makePlayerId()}
 function save(){try{localStorage.setItem('gulp-cfg',JSON.stringify(cfg))}catch(e){}}
 
 /* ---------- state ---------- */
-var state='load',online=false,P={x:W/2,y:H/2,r:24},ents=[],bots=[],parts=[],remotes={},score=0,level=1,eaten=0,combo=0,comboT=0,mut=null,mutT=0,t=0,shake=0,mx=W/2,my=H/2,sendT=0,ws=null,myId=null;
+var state='load',online=false,runMode='solo',runDifficulty='medium',P={x:W/2,y:H/2,r:24},ents=[],bots=[],parts=[],remotes={},score=0,level=1,eaten=0,combo=0,comboT=0,mut=null,mutT=0,t=0,shake=0,mx=W/2,my=H/2,sendT=0,ws=null,myId=null;
 var NAMES=['Blobert','Nom','Gloop','Munchkin','Sir Gulp','Void','Squish','Chomp','Mochi','Glitch','Jelly','Boop'];
 var MUTS=[{n:'MIRROR',d:'Your controls are flipped.'},{n:'PANIC',d:'Everything is scared of you.'},{n:'MAGNET',d:'Everyone is drawn to you. Good luck.'},{n:'BLACKOUT',d:'Lights out. Trust your nose.'}];
 addEventListener('pointermove',function(e){mx=e.clientX;my=e.clientY});
 addEventListener('pointerdown',function(e){mx=e.clientX;my=e.clientY});
 function show(id){var a=document.querySelectorAll('.scr');for(var i=0;i<a.length;i++)a[i].classList.remove('on');if(id)$('s-'+id).classList.add('on');var pl=(state=='play'||state=='pause');$('hud').style.display=$('btns').style.display=pl?'flex':'none'}
 function pname(){return (cfg.name||'You').slice(0,12)}
+function apiBase(){var s=String(cfg.server||SERVER_URL).trim();if(s.indexOf('wss://')===0)return 'https://'+s.slice(6).replace(/\/+$/,'');if(s.indexOf('ws://')===0)return 'http://'+s.slice(5).replace(/\/+$/,'');return ''}
+function submitScore(){if(score<=0||runDifficulty==null)return;var base=apiBase();if(!base)return;
+  fetch(base+'/api/leaderboard',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({playerId:playerId,name:pname(),score:score,level:level,difficulty:runDifficulty,bots:6}),keepalive:true}).catch(function(){});
+}
+function loadLeaderboard(){var list=$('lb-list'),status=$('lb-status'),base=apiBase();list.textContent='';status.textContent='Loading scores…';if(!base){status.textContent='Leaderboard server is unavailable.';return}
+  fetch(base+'/api/leaderboard').then(function(r){if(!r.ok)throw Error('unavailable');return r.json()}).then(function(data){var rows=Array.isArray(data.entries)?data.entries:[];
+    if(!rows.length){status.textContent='No scores yet. Play against bots to set the first record.';return}
+    status.textContent='Best solo scores against bots · harder settings are tougher.';
+    rows.forEach(function(item,i){var row=document.createElement('div'),rank=document.createElement('span'),name=document.createElement('span'),points=document.createElement('span'),mode=document.createElement('span');
+      row.className='lb-row'+(item.playerId===playerId?' me':'');rank.className='lb-rank';rank.textContent=(i+1)+'.';name.textContent=String(item.name||'Player').slice(0,12);points.className='lb-score';points.textContent=Number(item.score||0).toLocaleString();mode.className='lb-level';mode.textContent=(String(item.difficulty||'medium').toUpperCase())+' · '+Number(item.bots||6)+' bots';
+      row.appendChild(rank);row.appendChild(name);row.appendChild(points);row.appendChild(mode);list.appendChild(row);
+    });
+  }).catch(function(){status.textContent='Could not load scores. Try again in a moment.'});
+}
 
 /* ---------- audio (all synthesized, no files) ---------- */
 var AC,mg,sg,nextT=0,step=0;
@@ -120,7 +143,7 @@ function burst(x,y,h,n){if(!cfg.parts)n=Math.ceil(n/4);for(var i=0;i<n;i++){var 
 function banner(a,b){var el=$('banner');el.textContent='';el.appendChild(document.createTextNode(a));var s=document.createElement('span');s.textContent=b;el.appendChild(s);el.style.opacity=1;setTimeout(function(){el.style.opacity=0},1800)}
 function begin(){
   P={x:W/2,y:H/2,r:24};ents=[];parts=[];score=0;level=1;eaten=0;combo=0;mut=null;mutT=0;
-  bots=[];var n=cfg.bots;for(var i=0;i<n;i++)bots.push(mkBot(i));
+  runMode=online?'online':'solo';runDifficulty=cfg.difficulty;bots=[];var n=6;for(var i=0;i<n;i++)bots.push(mkBot(i));
   for(i=0;i<18;i++)spawn();
   state='play';show(null);vol();hud();
 }
@@ -129,6 +152,7 @@ function grow(o,r){o.r=Math.sqrt(o.r*o.r+r*r*.55)}
 function die(){
   if(state!='play'&&state!='pause')return;
   state='over';shake=.5;burst(P.x,P.y,330,50);sfx('die');vol();
+  if(runMode=='solo')submitScore();
   var nb=score>best;if(nb){best=score;try{localStorage.setItem('gulp-best',best)}catch(e){}}
   $('omsg').textContent='You scored '+score+' and reached stomach '+level+'.'+(nb?' New best!':'');
   setTimeout(function(){if(state=='over')show('over')},650);
@@ -142,14 +166,15 @@ function eatP(e,mult){
 function fight(a,b){var d=Math.hypot(a.x-b.x,a.y-b.y);if(a.r>b.r*1.08&&d<a.r+b.r*.5)return 1;if(b.r>a.r*1.08&&d<b.r+a.r*.5)return -1;return 0}
 function killBot(b){b.dead=2.5;burst(b.x,b.y,330,14)}
 function think(b){
+  var skill={easy:{speed:.72,range:.72,panic:.5,value:.7,lead:.12,roam:.03},medium:{speed:1,range:1,panic:.2,value:2,lead:.45,roam:.015},hard:{speed:1.14,range:1.28,panic:.12,value:2.4,lead:.7,roam:.008}}[runDifficulty]||{speed:1,range:1,panic:.2,value:2,lead:.45,roam:.015};
   var tgt=null,ts=-1e9,ax=0,ay=0,danger=0;
   function c(o){var dx=o.x-b.x,dy=o.y-b.y,d=Math.hypot(dx,dy)||1,edge=d-o.r-b.r;
-    if(o.r<b.r*.92){var value=o.r*2-edge*.24;if(value>ts){ts=value;tgt=o}}
-    else if(o.r>b.r*1.05){var range=270+b.r*.45;if(edge<range){var pressure=(range-edge)/range*(o.r/b.r);ax-=dx/d*pressure;ay-=dy/d*pressure;danger+=pressure}}}
+    if(o.r<b.r*.92){var value=o.r*skill.value-edge*.24;if(value>ts){ts=value;tgt=o}}
+    else if(o.r>b.r*1.05){var range=(270+b.r*.45)*skill.range;if(edge<range){var pressure=(range-edge)/range*(o.r/b.r);ax-=dx/d*pressure;ay-=dy/d*pressure;danger+=pressure}}}
   var i;for(i=0;i<ents.length;i++)c(ents[i]);c(P);for(i=0;i<bots.length;i++)if(bots[i]!==b&&!bots[i].dead)c(bots[i]);
-  if(danger>.2){var m=Math.hypot(ax,ay)||1,escape=300+b.r*2;b.tx=Math.max(0,Math.min(W,b.x+ax/m*escape));b.ty=Math.max(0,Math.min(H,b.y+ay/m*escape))}
-  else if(tgt){var lead=Math.min(.45,Math.hypot(tgt.x-b.x,tgt.y-b.y)/240);b.tx=Math.max(0,Math.min(W,tgt.x+(tgt.vx||0)*lead));b.ty=Math.max(0,Math.min(H,tgt.y+(tgt.vy||0)*lead))}
-  else if(Math.random()<.015){b.tx=rnd(0,W);b.ty=rnd(0,H)}
+  if(danger>skill.panic){var m=Math.hypot(ax,ay)||1,escape=300+b.r*2;b.tx=Math.max(0,Math.min(W,b.x+ax/m*escape));b.ty=Math.max(0,Math.min(H,b.y+ay/m*escape))}
+  else if(tgt){var lead=Math.min(skill.lead,Math.hypot(tgt.x-b.x,tgt.y-b.y)/240);b.tx=Math.max(0,Math.min(W,tgt.x+(tgt.vx||0)*lead));b.ty=Math.max(0,Math.min(H,tgt.y+(tgt.vy||0)*lead))}
+  else if(Math.random()<skill.roam){b.tx=rnd(0,W);b.ty=rnd(0,H)}
 }
 function update(dt){
   var mv=state!='pause'||online,run=state=='play'||(state=='pause'&&online),i,j,e,r;
@@ -173,7 +198,7 @@ function update(dt){
   for(i=0;i<bots.length;i++){
     var b=bots[i];
     if(b.dead>0){b.dead-=dt;if(b.dead<=0){b.r=rnd(18,Math.max(24,P.r*.9));b.x=rnd(0,W);b.y=rnd(0,H)}continue}
-    think(b);var kb=Math.min(1,dt*Math.max(1.2,4.2-b.r/45));b.x+=(b.tx-b.x)*kb;b.y+=(b.ty-b.y)*kb;
+    think(b);var speed=runDifficulty=='easy'?.72:(runDifficulty=='hard'?1.14:1),kb=Math.min(1,dt*Math.max(1.2,4.2-b.r/45)*speed);b.x+=(b.tx-b.x)*kb;b.y+=(b.ty-b.y)*kb;
     b.x=Math.max(0,Math.min(W,b.x));b.y=Math.max(0,Math.min(H,b.y));
     for(j=ents.length-1;j>=0;j--){r=fight(b,ents[j]);if(r==1){grow(b,ents[j].r);ents.splice(j,1)}else if(r==-1){killBot(b);break}}
     if(b.dead>0)continue;
@@ -251,9 +276,10 @@ requestAnimationFrame(frame);
 /* ---------- UI wiring ---------- */
 function setPause(on){if(on&&state=='play'){state='pause';$('pmsg').textContent=online?'Online games keep running, so stay sharp.':'The blobs are holding their breath.';show('pause');vol()}else if(!on&&state=='pause'){state='play';show(null);vol()}}
 function toMenu(){leave();state='menu';bots=[];show('menu');vol();$('best').textContent=best?'Best: '+best:'';$('status').textContent=''}
-function openSet(){$('i-name').value=cfg.name;$('i-mus').value=cfg.music;$('i-sfx').value=cfg.sfx;$('i-bots').value=cfg.bots;$('i-par').checked=cfg.parts;$('i-srv').value=cfg.server;show('set')}
+function openSet(){$('i-name').value=cfg.name;$('i-mus').value=cfg.music;$('i-sfx').value=cfg.sfx;$('i-diff').value=cfg.difficulty;$('i-par').checked=cfg.parts;$('i-srv').value=cfg.server;show('set')}
 function closeSet(){show(state=='pause'?'pause':'menu')}
 $('solo').onclick=function(){audio();leave();begin()};
+$('lb-open').onclick=function(){show('leaderboard');loadLeaderboard()};$('lb-back').onclick=function(){show('menu')};
 $('onl').onclick=function(){audio();
   if(!/^wss?:\/\//.test(cfg.server)){$('status').textContent='Add your multiplayer server in Settings first.';return}
   $('status').textContent='Connecting… free servers can take up to 25 seconds to wake up.';
@@ -266,7 +292,7 @@ $('again').onclick=function(){var was=online;begin();online=was};
 $('i-name').oninput=function(){cfg.name=this.value.slice(0,12);save()};
 $('i-mus').oninput=function(){cfg.music=+this.value;save();vol()};
 $('i-sfx').oninput=function(){cfg.sfx=+this.value;save();vol();sfx('eat')};
-$('i-bots').oninput=function(){cfg.bots=+this.value;save()};
+$('i-diff').onchange=function(){cfg.difficulty=this.value;save()};
 $('i-par').onchange=function(){cfg.parts=this.checked;save()};
 $('i-srv').oninput=function(){cfg.server=this.value.trim();save()};
 addEventListener('keydown',function(e){
