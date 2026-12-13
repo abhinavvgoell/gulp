@@ -92,8 +92,8 @@ function vol(){if(!AC)return;var m=cfg.muted?0:1;mg.gain.value=m*cfg.music/100*(
 function tone(f,s,d,ty,out,v){var o=AC.createOscillator(),g=AC.createGain();o.type=ty;o.frequency.value=f;g.gain.setValueAtTime(v,s);g.gain.exponentialRampToValueAtTime(.0001,s+d);o.connect(g);g.connect(out);o.start(s);o.stop(s+d+.03)}
 var BASS=[110,0,110,0,131,0,131,0,98,0,98,0,147,0,165,0],ARP=[440,523,659,523,440,523,784,659,392,494,587,494,392,494,659,587];
 function sched(){if(!AC||AC.state!='running')return;if(nextT<AC.currentTime)nextT=AC.currentTime+.05;
-  while(nextT<AC.currentTime+.25){var i=step%16;if(BASS[i])tone(BASS[i],nextT,.22,'triangle',mg,.6);
-    tone(ARP[i]*(Math.floor(step/32)%2?1.25:1),nextT,.1,'square',mg,.1);step++;nextT+=.13}}
+  while(nextT<AC.currentTime+.25){var i=step%16;if(BASS[i])tone(BASS[i],nextT,.32,'triangle',mg,.6);
+    tone(ARP[i]*(Math.floor(step/32)%2?1.25:1),nextT,.17,'square',mg,.1);step++;nextT+=.24}}
 function sfx(k){if(!AC||cfg.muted)return;var s=AC.currentTime,i;
   if(k=='eat')tone(520+Math.random()*320,s,.09,'square',sg,.4);
   else if(k=='die')for(i=0;i<5;i++)tone(400-i*60,s+i*.07,.16,'sawtooth',sg,.4);
@@ -142,10 +142,14 @@ function eatP(e,mult){
 function fight(a,b){var d=Math.hypot(a.x-b.x,a.y-b.y);if(a.r>b.r*1.08&&d<a.r+b.r*.5)return 1;if(b.r>a.r*1.08&&d<b.r+a.r*.5)return -1;return 0}
 function killBot(b){b.dead=2.5;burst(b.x,b.y,330,14)}
 function think(b){
-  var tgt=null,td=1e9,fl=null,fd=1e9;
-  function c(o){var d=Math.hypot(o.x-b.x,o.y-b.y)-o.r;if(o.r<b.r*.92){if(d<td){td=d;tgt=o}}else if(o.r>b.r*1.05&&d<fd){fd=d;fl=o}}
+  var tgt=null,ts=-1e9,ax=0,ay=0,danger=0;
+  function c(o){var dx=o.x-b.x,dy=o.y-b.y,d=Math.hypot(dx,dy)||1,edge=d-o.r-b.r;
+    if(o.r<b.r*.92){var value=o.r*2-edge*.24;if(value>ts){ts=value;tgt=o}}
+    else if(o.r>b.r*1.05){var range=270+b.r*.45;if(edge<range){var pressure=(range-edge)/range*(o.r/b.r);ax-=dx/d*pressure;ay-=dy/d*pressure;danger+=pressure}}}
   var i;for(i=0;i<ents.length;i++)c(ents[i]);c(P);for(i=0;i<bots.length;i++)if(bots[i]!==b&&!bots[i].dead)c(bots[i]);
-  if(fl&&fd<230){b.tx=b.x*2-fl.x;b.ty=b.y*2-fl.y}else if(tgt){b.tx=tgt.x;b.ty=tgt.y}else if(Math.random()<.02){b.tx=rnd(0,W);b.ty=rnd(0,H)}
+  if(danger>.2){var m=Math.hypot(ax,ay)||1,escape=300+b.r*2;b.tx=Math.max(0,Math.min(W,b.x+ax/m*escape));b.ty=Math.max(0,Math.min(H,b.y+ay/m*escape))}
+  else if(tgt){var lead=Math.min(.45,Math.hypot(tgt.x-b.x,tgt.y-b.y)/240);b.tx=Math.max(0,Math.min(W,tgt.x+(tgt.vx||0)*lead));b.ty=Math.max(0,Math.min(H,tgt.y+(tgt.vy||0)*lead))}
+  else if(Math.random()<.015){b.tx=rnd(0,W);b.ty=rnd(0,H)}
 }
 function update(dt){
   var mv=state!='pause'||online,run=state=='play'||(state=='pause'&&online),i,j,e,r;
