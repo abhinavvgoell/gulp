@@ -27,7 +27,7 @@ h2{font-size:clamp(40px,10vw,76px);margin:0 0 12px;color:var(--mint);font-weight
 .b:focus-visible,.ib:focus-visible,input:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
 #status{min-height:22px;font-size:15px;color:var(--sun);margin-top:14px}
 #lb-list{width:min(92vw,560px);max-height:48vh;overflow:auto;overscroll-behavior:contain;touch-action:pan-y;text-align:left;margin:4px 0 18px}
-.lb-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid rgba(255,244,230,.12);font-size:16px}
+.lb-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 12px;border-bottom:1px solid rgba(255,244,230,.12);font-size:16px}
 .lb-row:first-child{color:var(--sun)}.lb-row.me{color:var(--mint)}.lb-rank{opacity:.65}.lb-score{font-weight:900}.lb-level{opacity:.65;font-size:13px}
 .set{display:grid;grid-template-columns:auto minmax(130px,200px);gap:14px 18px;align-items:center;text-align:left;font-size:18px;margin-bottom:22px}
 .set input[type=text],.set select{font:inherit;padding:8px 12px;border-radius:10px;border:2px solid rgba(255,244,230,.4);background:rgba(18,10,36,.7);color:var(--ink);width:100%;box-sizing:border-box}
@@ -47,9 +47,9 @@ h2{font-size:clamp(40px,10vw,76px);margin:0 0 12px;color:var(--mint);font-weight
 <div class="scr on" id="s-load"><h1>GULP</h1><div id="bar"><div id="fill"></div></div><p id="tip">Warming up the jelly…</p></div>
 
 <div class="scr" id="s-menu"><h1>GULP</h1><p>Eat the blobs smaller than you. Run from the bigger ones. Every few bites, the rules change.</p>
-<div class="col"><button class="b" id="solo">Play vs bots</button><button class="b" id="onl">Play online</button><button class="b g" id="lb-open">Top 100</button><button class="b g" id="set1">Settings</button><button class="b g" id="mute1">Sound: on</button></div><div id="status"></div><div id="best" style="opacity:.7;font-size:15px;margin-top:8px"></div></div>
+<div class="col"><button class="b" id="solo">Play vs bots</button><button class="b" id="onl">Play online</button><button class="b g" id="lb-open">Top 50</button><button class="b g" id="set1">Settings</button><button class="b g" id="mute1">Sound: on</button></div><div id="status"></div><div id="best" style="opacity:.7;font-size:15px;margin-top:8px"></div></div>
 
-<div class="scr" id="s-leaderboard"><h2>Top 100</h2><p id="lb-status">Loading scores…</p><div id="lb-list" aria-live="polite"></div><button class="b g" id="lb-back">Back</button></div>
+<div class="scr" id="s-leaderboard"><h2>Top 50</h2><p id="lb-status">Loading scores…</p><div id="lb-list" aria-live="polite"></div><button class="b g" id="lb-back">Back</button></div>
 
 <div class="scr" id="s-pause"><h2>Paused</h2><p id="pmsg">The blobs are holding their breath.</p>
 <div class="col"><button class="b" id="res">Resume</button><button class="b g" id="set2">Settings</button><button class="b g" id="quit">Quit to menu</button></div></div>
@@ -99,7 +99,7 @@ function loadLeaderboard(){var list=$('lb-list'),status=$('lb-status'),base=apiB
     if(!rows.length){status.textContent='No scores yet. Play against bots to set the first record.';return}
     status.textContent=data.demo?'Demo scores only · sample entries, not real players. Connect storage to record real scores.':'Best solo scores against bots · harder settings are tougher.';
     rows.forEach(function(item,i){var row=document.createElement('div'),rank=document.createElement('span'),name=document.createElement('span'),points=document.createElement('span'),mode=document.createElement('span');
-      row.className='lb-row'+(item.playerId===playerId?' me':'');rank.className='lb-rank';rank.textContent=(i+1)+'.';name.textContent=String(item.name||'Player').slice(0,12);points.className='lb-score';points.textContent=Number(item.score||0).toLocaleString();mode.className='lb-level';mode.textContent=(String(item.difficulty||'medium').toUpperCase())+' · '+Number(item.bots||6)+' bots';
+      row.className='lb-row'+(item.playerId===playerId?' me':'');rank.className='lb-rank';rank.textContent=(i+1)+'.';name.textContent=String(item.name||'Player').slice(0,12);points.className='lb-score';points.textContent=Number(item.score||0).toLocaleString();mode.className='lb-level';mode.textContent=String(item.difficulty||'medium').toUpperCase();
       row.appendChild(rank);row.appendChild(name);row.appendChild(points);row.appendChild(mode);list.appendChild(row);
     });
   }).catch(function(){status.textContent='Could not load scores. Try again in a moment.'});

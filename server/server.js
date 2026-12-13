@@ -1,4 +1,4 @@
-// GULP online relay and persistent top-100 leaderboard.
+// GULP online relay and persistent top-50 leaderboard.
 const http = require('http');
 const { WebSocketServer } = require('ws');
 
@@ -14,13 +14,13 @@ const SAVE_SCORE = [
   " redis.call('ZADD',KEYS[1],ARGV[2],ARGV[1])",
   " redis.call('HSET',KEYS[2],ARGV[1],ARGV[3])",
   'end',
-  "local tail=redis.call('ZREVRANGE',KEYS[1],100,-1)",
+  "local tail=redis.call('ZREVRANGE',KEYS[1],50,-1)",
   "for _,id in ipairs(tail) do redis.call('ZREM',KEYS[1],id); redis.call('HDEL',KEYS[2],id) end",
   'return 1',
 ].join('\n');
 
 const READ_TOP = [
-  "local ids=redis.call('ZREVRANGE',KEYS[1],0,99)",
+  "local ids=redis.call('ZREVRANGE',KEYS[1],0,49)",
   'local rows={}',
   "for _,id in ipairs(ids) do local row=redis.call('HGET',KEYS[2],id); if row then table.insert(rows,row) end end",
   'return rows',
@@ -45,8 +45,9 @@ function redisConfigured() {
 }
 
 function demoEntries() {
-  return Array.from({ length: 100 }, (_, i) => ({
-    name: `Sample ${String(i + 1).padStart(2, '0')}`,
+  const names = ['Alex', 'Sam', 'Jordan', 'Taylor', 'Riley', 'Casey', 'Jamie', 'Morgan', 'Avery', 'Cameron', 'Robin', 'Charlie', 'Drew', 'Jessie', 'Quinn', 'Skyler', 'Arjun', 'Aarav', 'Ishaan', 'Kabir', 'Aisha', 'Maya', 'Anaya', 'Diya', 'Rohan', 'Rahul', 'Neha', 'Priya', 'Zoya', 'Omar', 'Noah', 'Liam', 'Emma', 'Olivia', 'Mia', 'Ethan', 'Lucas', 'Leo', 'Sofia', 'Isabella', 'Amir', 'Nina', 'Kai', 'Max', 'Ben', 'Grace', 'Ella', 'Theo', 'Finn', 'Aiden'];
+  return names.map((name, i) => ({
+    name,
     score: 700 - i * 6,
     level: 1 + (i % 8),
     bots: 6,

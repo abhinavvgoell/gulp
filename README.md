@@ -16,7 +16,7 @@ Solo mode with bots works with only the Vercel part.
 Free Render servers sleep when idle, so the first connection can take up to a minute.
 
 ## 3. Leaderboard storage
-The top-100 leaderboard keeps each player's best solo score and the bot difficulty used. It needs an Upstash Redis database connected to the Render service with these environment variables:
+The top-50 leaderboard keeps each player's best solo score and the bot difficulty used. It needs an Upstash Redis database connected to the Render service with these environment variables:
 
 - `UPSTASH_REDIS_REST_URL`
 - `UPSTASH_REDIS_REST_TOKEN`
