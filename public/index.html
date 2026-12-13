@@ -97,7 +97,7 @@ function submitScore(){if(score<=0||runDifficulty==null)return;var base=apiBase(
 function loadLeaderboard(){var list=$('lb-list'),status=$('lb-status'),base=apiBase();list.textContent='';status.textContent='Loading scores…';if(!base){status.textContent='Leaderboard server is unavailable.';return}
   fetch(base+'/api/leaderboard').then(function(r){if(!r.ok)throw Error('unavailable');return r.json()}).then(function(data){var rows=Array.isArray(data.entries)?data.entries:[];
     if(!rows.length){status.textContent='No scores yet. Play against bots to set the first record.';return}
-    status.textContent='Best solo scores against bots · harder settings are tougher.';
+    status.textContent=data.demo?'Demo scores only · sample entries, not real players. Connect storage to record real scores.':'Best solo scores against bots · harder settings are tougher.';
     rows.forEach(function(item,i){var row=document.createElement('div'),rank=document.createElement('span'),name=document.createElement('span'),points=document.createElement('span'),mode=document.createElement('span');
       row.className='lb-row'+(item.playerId===playerId?' me':'');rank.className='lb-rank';rank.textContent=(i+1)+'.';name.textContent=String(item.name||'Player').slice(0,12);points.className='lb-score';points.textContent=Number(item.score||0).toLocaleString();mode.className='lb-level';mode.textContent=(String(item.difficulty||'medium').toUpperCase())+' · '+Number(item.bots||6)+' bots';
       row.appendChild(rank);row.appendChild(name);row.appendChild(points);row.appendChild(mode);list.appendChild(row);

@@ -44,6 +44,17 @@ function redisConfigured() {
   return Boolean(process.env.UPSTASH_REDIS_REST_URL && process.env.UPSTASH_REDIS_REST_TOKEN);
 }
 
+function demoEntries() {
+  return Array.from({ length: 100 }, (_, i) => ({
+    name: `Sample ${String(i + 1).padStart(2, '0')}`,
+    score: 700 - i * 6,
+    level: 1 + (i % 8),
+    bots: 6,
+    difficulty: ['easy', 'medium', 'hard'][i % 3],
+    demo: true,
+  }));
+}
+
 async function redis(command) {
   const endpoint = process.env.UPSTASH_REDIS_REST_URL.replace(/\/+$/, '');
   const response = await fetch(endpoint, {
@@ -107,6 +118,10 @@ const srv = http.createServer(async (req, res) => {
   }
   if (req.headers.origin && req.headers.origin !== FRONTEND_ORIGIN) {
     json(res, 403, { error: 'origin-not-allowed' });
+    return;
+  }
+  if (!redisConfigured() && req.method === 'GET') {
+    json(res, 200, { entries: demoEntries(), demo: true });
     return;
   }
   if (!redisConfigured()) {
